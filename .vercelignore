@@ -1,0 +1,8 @@
+# The web app doesn't import from the contracts package (it uses the generated
+# ABIs in lib/abis), so keep the Foundry libs out of the Vercel upload/build.
+packages/
+
+# Never upload local secrets.
+.env
+.env.local
+.env.vercel
