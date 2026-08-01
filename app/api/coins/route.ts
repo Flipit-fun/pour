@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { formatEther } from "viem";
 import { loadLaunches } from "@/lib/indexer";
-import { getSeries } from "@/lib/store";
 import { type Coin } from "@/lib/coins";
 
 export const revalidate = 0;
@@ -21,50 +20,20 @@ function fmtAmount(wei: bigint, unit: string): string {
 
 async function build(): Promise<Coin[]> {
   const launches = await loadLaunches();
-  const now = Math.floor(Date.now() / 1000);
-  const dayAgo = now - 86_400;
-
-  const coins: Coin[] = [];
-  for (const l of launches) {
-    let change = "";
-    let up = true;
-
-    // Real 24h change from stored snapshots (if the store has ~24h of history).
-    try {
-      if (l.fdvWei > 0n) {
-        const series = await getSeries(l.token, dayAgo - 3_600);
-        if (series.length > 0) {
-          const past = series.reduce(
-            (best, s) => (Math.abs(s.t - dayAgo) < Math.abs(best.t - dayAgo) ? s : best),
-            series[0]
-          );
-          const pastV = BigInt(past.v);
-          if (pastV > 0n) {
-            const pct = Number(((l.fdvWei - pastV) * 10_000n) / pastV) / 100;
-            up = pct >= 0;
-            change = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
-          }
-        }
-      }
-    } catch {
-      /* no history yet */
-    }
-
-    coins.push({
-      address: l.token,
-      name: l.symbol,
-      symbol: l.symbol,
-      image: "",
-      method: l.method,
-      marketCap: fmtAmount(l.fdvWei, l.unit),
-      change,
-      up,
-      pairedAsset: l.pairedAsset,
-      pairedSymbol: l.pairedSymbol,
-      pairedDecimals: l.pairedDecimals,
-    });
-  }
-  return coins;
+  return launches.map((l) => ({
+    address: l.token,
+    name: l.symbol,
+    symbol: l.symbol,
+    image: "",
+    method: l.method,
+    marketCap: fmtAmount(l.fdvWei, l.unit),
+    // 24h change is omitted (no historical store). Could be derived from Swap events later.
+    change: "",
+    up: true,
+    pairedAsset: l.pairedAsset,
+    pairedSymbol: l.pairedSymbol,
+    pairedDecimals: l.pairedDecimals,
+  }));
 }
 
 export async function GET(request: Request) {
