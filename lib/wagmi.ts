@@ -1,5 +1,5 @@
 import { getDefaultConfig } from "@rainbow-me/rainbowkit";
-import { robinhoodChainMainnet, robinhoodChainTestnet } from "@/config/chains";
+import { activeChain } from "@/config/chains";
 
 /**
  * WalletConnect/Reown project ID. Injected wallets work without it, but the
@@ -12,6 +12,8 @@ const projectId =
 export const wagmiConfig = getDefaultConfig({
   appName: "Pour",
   projectId,
-  chains: [robinhoodChainTestnet, robinhoodChainMainnet],
+  // Only the active chain (mainnet when NEXT_PUBLIC_USE_MAINNET=true) — this is the
+  // chain wallets connect to by default, and what network-mismatch prompts switch to.
+  chains: [activeChain],
   ssr: true,
 });
