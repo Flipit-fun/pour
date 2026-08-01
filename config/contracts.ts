@@ -59,9 +59,9 @@ export const contractsByChain: Record<number, ChainContracts> = {
       // stateView: "0x...",         // TODO(confirm) — app reads slot0 via extsload instead
     },
     pour: {
-      launchFactory: "0x4d8227dbccF6d413ae41Aae7291e1FB1b25Cd7de",
+      launchFactory: "0x4D8227dbcCf6D413aE41aaE7291e1Fb1b25Cd7DE",
       hookImplementation: "0x73F97eF19327A72f39F1677aA1470881e875EA88",
-      swapRouter: "0xBA6e661222cA757e52F0e609FfA7923ae174D694",
+      swapRouter: "0xba6E661222cA757e52F0e609fFA7923AE174D694",
     },
   },
   [robinhoodChainTestnet.id]: {
