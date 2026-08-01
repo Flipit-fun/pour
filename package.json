@@ -10,11 +10,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "gen:abis": "node scripts/gen-abis.mjs"
+    "gen:abis": "node scripts/gen-abis.mjs",
+    "snapshot:loop": "node scripts/snapshot-loop.mjs"
   },
   "dependencies": {
     "@rainbow-me/rainbowkit": "^2.2.11",
     "@tanstack/react-query": "^5.101.4",
+    "lightweight-charts": "^4.2.3",
     "next": "^16.2.12",
     "react": "19.0.0",
     "react-dom": "19.0.0",

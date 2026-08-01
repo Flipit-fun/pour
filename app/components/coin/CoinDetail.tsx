@@ -8,6 +8,7 @@ import LaunchModal from "../LaunchModal";
 import { LaunchModalProvider } from "../LaunchModalContext";
 import SwapWidget from "./SwapWidget";
 import CoinClaims from "./CoinClaims";
+import PriceChart from "./PriceChart";
 import { activeChain } from "@/config/chains";
 import { swatchFor, type Coin } from "@/lib/coins";
 
@@ -90,10 +91,7 @@ export default function CoinDetail({ address }: { address: string }) {
 
               <div className="coin-grid-2">
                 <div className="coin-chart-panel">
-                  <div className="coin-chart-placeholder">
-                    <span>Price history</span>
-                    <em>Chart populates once the indexer records swaps. (PENDING.md)</em>
-                  </div>
+                  <PriceChart token={address} />
                   {isRealToken && explorer && (
                     <div className="coin-meta">
                       <div className="coin-meta-row">

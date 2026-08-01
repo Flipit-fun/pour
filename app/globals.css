@@ -1458,3 +1458,75 @@ footer {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ============ COIN price chart ============ */
+.coin-chart {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.coin-chart-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.coin-chart-val {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 22px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.coin-chart-cap {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-40);
+}
+.coin-chart-svg {
+  width: 100%;
+  height: 220px;
+  display: block;
+}
+.coin-chart-svg .line-up {
+  stroke: var(--green);
+  stroke-width: 2;
+}
+.coin-chart-svg .line-dn {
+  stroke: var(--red);
+  stroke-width: 2;
+}
+.coin-chart-svg .area-up {
+  fill: rgba(76, 123, 63, 0.14);
+  stroke: none;
+}
+.coin-chart-svg .area-dn {
+  fill: rgba(180, 71, 47, 0.14);
+  stroke: none;
+}
+
+/* ============ COIN chart (TradingView / lightweight-charts) ============ */
+.coin-chart-tv {
+  position: relative;
+  width: 100%;
+  height: 260px;
+}
+.coin-chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--ink-40);
+  font-size: 13px;
+  pointer-events: none;
+}
+.coin-chart-live {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--green);
+  letter-spacing: 0.04em;
+}

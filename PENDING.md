@@ -64,7 +64,9 @@ Related docs: `SECURITY.md` · `DEPLOYMENT.md`. Contracts in `packages/contracts
   `lib/pool.ts`). Stock-backed coins trade in-app (buy with the paired asset, sell to it, with
   an approve step); `/api/coins` returns each coin's paired asset + a market cap denominated in
   it. Assumes 18-decimal sides (true for our tokens + AAPL + ETH).
-- 🟡 **24h change + price history.** Grid/detail omit 24h change; needs historical snapshots.
+- ✅ **24h change + price history.** Built via the indexer (below): grid shows real 24h change,
+  coin page renders a 7d FDV chart (`PriceChart` ← `/api/history`). Activates once a Vercel KV
+  store is added (otherwise degrades to no-history gracefully).
 - 🟢 **Image cropping/progress** in the launch form.
 
 ### Contracts (enhancements, not blocking)
@@ -73,10 +75,17 @@ Related docs: `SECURITY.md` · `DEPLOYMENT.md`. Contracts in `packages/contracts
 - 🟡 **Configurable `LIQUIDITY_SEED_BPS`.** Currently a fixed 20%.
 
 ### Indexer / infra
-- 🟡 **Dedicated indexer service.** Currently "indexer-lite" (`/api/coins` reads logs +
-  `slot0` on demand with a 15s in-memory cache). A standalone service + datastore is needed
-  for scale, pagination, and price history.
-- 🟡 **Redis cache** (multi-instance) instead of in-memory.
+- ✅ **Indexer built (Vercel-native).** Cron (`/api/cron/snapshot`, `vercel.json`) snapshots
+  every coin's FDV to a KV store (`lib/store.ts`, Upstash/Vercel KV REST); `/api/coins` computes
+  real 24h change and `/api/history` serves the price series. **To activate:** add a Vercel KV
+  store (auto-injects `KV_REST_API_URL`/`TOKEN`) and set `CRON_SECRET`.
+  - ⚠️ Cron schedule is hourly (`0 * * * *`). **Vercel Hobby only allows daily crons** — on
+    Hobby use `0 0 * * *` or trigger `/api/cron/snapshot` from an external cron.
+  - A standalone always-on poller is still an option for sub-hourly resolution.
+- 🟡 **`/api/coins` request cache** is still in-memory (15s, per cold start). Move to KV/Redis
+  for multi-instance consistency (snapshots already use KV).
+- 🟡 **Dedicated RPC.** `lib/indexer.ts` honors `RPC_URL`/`NEXT_PUBLIC_RPC_URL` for server-side
+  reads; the wallet/client still uses the chain's public RPC. Set a dedicated RPC before traffic.
 - 🟢 **Monorepo consolidation** (`apps/web` + `apps/indexer` + `packages/contracts`).
   Intentionally deferred — high churn, low functional value; do it alongside the indexer.
 - 🟡 **npm audit** transitive advisories in the web3 dep tree — review before scale (none in

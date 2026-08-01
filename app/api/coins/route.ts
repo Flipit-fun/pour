@@ -1,33 +1,17 @@
 import { NextResponse } from "next/server";
-import { createPublicClient, http, formatEther, type Address, type Hex } from "viem";
-import { activeChain } from "@/config/chains";
-import { getPourAddresses } from "@/lib/contracts";
-import { getLaunchableRwaTokens } from "@/config/rwaTokens";
-import { pourLaunchFactoryAbi } from "@/lib/abis/pourLaunchFactory";
-import { erc20Abi } from "@/lib/abis/erc20";
+import { formatEther } from "viem";
+import { loadLaunches } from "@/lib/indexer";
+import { getSeries } from "@/lib/store";
 import { type Coin } from "@/lib/coins";
-import { buildPool, poolStateSlot, fdvInPairedWei, MASK_160 } from "@/lib/pool";
 
 export const revalidate = 0;
 
 // Light in-memory cache so the grid doesn't re-scan logs on every request.
-// (PENDING.md: move to Redis + a dedicated indexer for multi-instance + history.)
 let cache: { at: number; coins: Coin[] } | null = null;
 const TTL_MS = 15_000;
 
-const DEPLOY_BLOCK = BigInt(process.env.NEXT_PUBLIC_FACTORY_DEPLOY_BLOCK ?? "0");
-
-const extsloadAbi = [
-  {
-    type: "function",
-    name: "extsload",
-    stateMutability: "view",
-    inputs: [{ name: "slot", type: "bytes32" }],
-    outputs: [{ name: "", type: "bytes32" }],
-  },
-] as const;
-
 function fmtAmount(wei: bigint, unit: string): string {
+  if (wei <= 0n || !unit) return "—";
   const v = Number(formatEther(wei));
   if (v === 0) return "—";
   if (v < 0.0001) return `<0.0001 ${unit}`;
@@ -35,95 +19,52 @@ function fmtAmount(wei: bigint, unit: string): string {
   return `${v.toFixed(4)} ${unit}`;
 }
 
-async function loadLiveCoins(): Promise<Coin[]> {
-  const { launchFactory: factory, hookImplementation: hook, poolManager } = getPourAddresses();
-  if (!factory || !hook) return [];
-
-  const client = createPublicClient({ chain: activeChain, transport: http() });
-  const rwaTokens = getLaunchableRwaTokens(activeChain.id);
-
-  const logs = await client.getLogs({
-    address: factory,
-    event: pourLaunchFactoryAbi.find(
-      (x) => x.type === "event" && x.name === "TokenLaunched"
-    ) as never,
-    fromBlock: DEPLOY_BLOCK,
-    toBlock: "latest",
-  });
-
-  async function sqrtPrice(poolId: Hex): Promise<bigint> {
-    try {
-      const slot0 = (await client.readContract({
-        abi: extsloadAbi,
-        address: poolManager,
-        functionName: "extsload",
-        args: [poolStateSlot(poolId)],
-      })) as Hex;
-      return BigInt(slot0) & MASK_160;
-    } catch {
-      return 0n;
-    }
-  }
+async function build(): Promise<Coin[]> {
+  const launches = await loadLaunches();
+  const now = Math.floor(Date.now() / 1000);
+  const dayAgo = now - 86_400;
 
   const coins: Coin[] = [];
-  for (const log of logs) {
-    const args = (
-      log as unknown as {
-        args: { token: Address; poolId: Hex; totalSupply: bigint };
-      }
-    ).args;
-    const token = args.token;
+  for (const l of launches) {
+    let change = "";
+    let up = true;
 
-    let symbol = "TKN";
+    // Real 24h change from stored snapshots (if the store has ~24h of history).
     try {
-      symbol = (await client.readContract({
-        abi: erc20Abi,
-        address: token,
-        functionName: "symbol",
-      })) as string;
-    } catch {
-      /* keep default */
-    }
-
-    const coin: Coin = {
-      address: token,
-      name: symbol,
-      symbol,
-      image: "",
-      method: "RWA",
-      marketCap: "—",
-      change: "",
-      up: true,
-    };
-
-    // ETH-paired?
-    const ethPool = buildPool(token, "0x0000000000000000000000000000000000000000", hook);
-    if (ethPool.poolId.toLowerCase() === args.poolId.toLowerCase()) {
-      coin.method = "ETH";
-      const sp = await sqrtPrice(args.poolId);
-      coin.marketCap = fmtAmount(fdvInPairedWei(args.totalSupply, sp, ethPool.isPairedCurrency0), "ETH");
-    } else {
-      // Otherwise, find which configured RWA asset it's paired with.
-      for (const rwa of rwaTokens) {
-        if (!rwa.address) continue;
-        const p = buildPool(token, rwa.address, hook);
-        if (p.poolId.toLowerCase() === args.poolId.toLowerCase()) {
-          coin.method = `${rwa.symbol}-RWA`;
-          coin.pairedAsset = rwa.address;
-          coin.pairedSymbol = rwa.symbol;
-          coin.pairedDecimals = rwa.decimals ?? 18;
-          const sp = await sqrtPrice(args.poolId);
-          coin.marketCap = fmtAmount(fdvInPairedWei(args.totalSupply, sp, p.isPairedCurrency0), rwa.symbol);
-          break;
+      if (l.fdvWei > 0n) {
+        const series = await getSeries(l.token, dayAgo - 3_600);
+        if (series.length > 0) {
+          const past = series.reduce(
+            (best, s) => (Math.abs(s.t - dayAgo) < Math.abs(best.t - dayAgo) ? s : best),
+            series[0]
+          );
+          const pastV = BigInt(past.v);
+          if (pastV > 0n) {
+            const pct = Number(((l.fdvWei - pastV) * 10_000n) / pastV) / 100;
+            up = pct >= 0;
+            change = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+          }
         }
       }
+    } catch {
+      /* no history yet */
     }
 
-    coins.push(coin);
+    coins.push({
+      address: l.token,
+      name: l.symbol,
+      symbol: l.symbol,
+      image: "",
+      method: l.method,
+      marketCap: fmtAmount(l.fdvWei, l.unit),
+      change,
+      up,
+      pairedAsset: l.pairedAsset,
+      pairedSymbol: l.pairedSymbol,
+      pairedDecimals: l.pairedDecimals,
+    });
   }
-
-  // Newest first. Empty when nothing has launched yet — no mock data.
-  return coins.reverse();
+  return coins;
 }
 
 export async function GET(request: Request) {
@@ -136,7 +77,7 @@ export async function GET(request: Request) {
     if (cache && Date.now() - cache.at < TTL_MS) {
       coins = cache.coins;
     } else {
-      coins = await loadLiveCoins();
+      coins = await build();
       cache = { at: Date.now(), coins };
     }
   } catch {
